@@ -19,25 +19,28 @@
 #include <algorithm>
 #include <vector>
 
+#include <QContextMenuEvent>
 #include <QDesktopServices>
 #include <QDir>
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPlainTextEdit>
-#include <QPushButton>
 #include <QRegularExpression>
 #include <QScrollBar>
 #include <QSyntaxHighlighter>
 #include <QTextBlock>
+#include <QToolButton>
 #include <QUrl>
 #include <QVBoxLayout>
 
 #include "SourceView.h"
 #include "DebugBridge.h"
 #include "DebugTool.h"
+#include "ExternalEditor.h"
 
 using namespace melonDS;
 
@@ -130,6 +133,7 @@ public:
     explicit CodeView(QWidget* parent);
 
     std::function<void(int)> GutterClicked;
+    std::function<void(QMenu*, int)> ContextMenu;
     QSet<int> Breaks;
     QSet<int> Disabled;
     int PCLine = -1;
@@ -140,6 +144,7 @@ public:
 
 protected:
     void resizeEvent(QResizeEvent* event) override;
+    void contextMenuEvent(QContextMenuEvent* event) override;
 
 private:
     QWidget* Gutter;
@@ -192,6 +197,15 @@ void CodeView::resizeEvent(QResizeEvent* event)
     QPlainTextEdit::resizeEvent(event);
     QRect cr = contentsRect();
     Gutter->setGeometry(QRect(cr.left(), cr.top(), gutterWidth(), cr.height()));
+}
+
+void CodeView::contextMenuEvent(QContextMenuEvent* event)
+{
+    QMenu* menu = createStandardContextMenu(event->pos());
+    if (ContextMenu)
+        ContextMenu(menu, cursorForPosition(event->pos()).blockNumber());
+    menu->exec(event->globalPos());
+    delete menu;
 }
 
 void CodeView::paintGutter(QPaintEvent* event)
@@ -247,8 +261,12 @@ SourceView::SourceView(DebugBridge* bridge, QWidget* parent) : QWidget(parent), 
     Title = new QLabel(this);
     Title->setObjectName("SourceTitle");
     Title->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    Open = new QPushButton("Open", this);
-    Open->setToolTip("Open the file: a local file in its editor, a GitHub file at these lines in the browser");
+    Open = new QToolButton(this);
+    Open->setObjectName("SourceOpen");
+    Open->setPopupMode(QToolButton::MenuButtonPopup);
+    QMenu* editors = new QMenu(Open);
+    ExternalEditor::FillMenu(editors, this, [this] { updateOpen(); });
+    Open->setMenu(editors);
     Open->setEnabled(false);
     top->addWidget(Title, 1);
     top->addWidget(Open);
@@ -263,11 +281,58 @@ SourceView::SourceView(DebugBridge* bridge, QWidget* parent) : QWidget(parent), 
     auto* highlighter = new CodeHighlighter(Text->document());
     highlighter->setPalette(palette());
     Highlighter = highlighter;
-    connect(Open, &QPushButton::clicked, this, [this] {
-        if (!ShownLocation.isEmpty())
-            QDesktopServices::openUrl(QUrl(DebugSource::BrowseUrl(ShownLocation, Shown.First, Shown.Last)));
-    });
+    connect(Open, &QToolButton::clicked, this, &SourceView::openShown);
+    Text->ContextMenu = [this](QMenu* menu, int line) {
+        if (ShownLocation.isEmpty())
+            return;
+        bool remote = DebugSource::IsRemote(ShownLocation);
+        QString editor = ExternalEditor::Current();
+        QString text = !remote && editor.isEmpty() ? QString("Open in the default program")
+            : QString("Open line %1 in %2").arg(line + 1).arg(remote ? "the browser" : editor);
+        QAction* open = new QAction(text, menu);
+        connect(open, &QAction::triggered, this, [this, line] { openAt(line, line); });
+        QAction* first = menu->actions().value(0);
+        menu->insertAction(first, open);
+        menu->insertSeparator(first);
+    };
     message("Source", "Select a function in the listing to see its source.");
+}
+
+void SourceView::updateOpen()
+{
+    bool remote = DebugSource::IsRemote(ShownLocation);
+    QString editor = ExternalEditor::Current();
+    if (remote)
+    {
+        Open->setText("Open in browser");
+        Open->setToolTip("Open the function's lines in the browser; the arrow picks the editor for local files");
+        return;
+    }
+    Open->setText(editor.isEmpty() ? QString("Open") : "Open in " + editor);
+    Open->setToolTip("Open the file at the selected line in " + (editor.isEmpty() ? QString("the default program") : editor)
+        + "; the arrow picks the editor, right-click a line to open that one");
+}
+
+void SourceView::openShown()
+{
+    if (DebugSource::IsRemote(ShownLocation))
+        openAt(Shown.First, Shown.Last);
+    else
+        openAt(ShownLine >= 0 ? ShownLine : Shown.First, -1);
+}
+
+void SourceView::openAt(int first, int last)
+{
+    if (ShownLocation.isEmpty())
+        return;
+    if (DebugSource::IsRemote(ShownLocation))
+    {
+        QDesktopServices::openUrl(QUrl(DebugSource::BrowseUrl(ShownLocation, first, last)));
+        return;
+    }
+    QString error;
+    if (!ExternalEditor::Open(ShownLocation, first + 1, error))
+        Title->setText(error);
 }
 
 void SourceView::changeEvent(QEvent* event)
@@ -290,6 +355,7 @@ void SourceView::message(const QString& title, const QString& text)
     Text->setExtraSelections({});
     Text->setPlainText(text);
     Open->setEnabled(false);
+    updateOpen();
 }
 
 void SourceView::showAddress(u32 addr)
@@ -428,6 +494,7 @@ void SourceView::display(const QString& location, const QString& rel, const QStr
     ShownRel = rel;
     ShownLine = line - 1;
     Open->setEnabled(true);
+    updateOpen();
     Shown = DebugSource::FindFunction(text, rel, name, pretty);
     applyMarks();
     if (Shown.First < 0 && ShownLine < 0)

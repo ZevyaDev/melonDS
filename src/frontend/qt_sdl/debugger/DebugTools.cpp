@@ -296,6 +296,30 @@ void rememberSymbols(DebugBridge* bridge, const QString& path)
     Config::Save();
 }
 
+QString pickFile(QWidget* parent, const std::string& dirKey, const QString& caption, const QString& filter, const QStringList& fallbacks)
+{
+    Config::Table cfg = Config::GetGlobalTable();
+    QString start;
+    for (const QString& place : QStringList{cfg.GetQString(dirKey)} + fallbacks)
+    {
+        if (place.isEmpty() || DebugSource::IsRemote(place))
+            continue;
+        QFileInfo info(place);
+        if (info.exists())
+        {
+            start = info.isDir() ? info.absoluteFilePath() : info.absolutePath();
+            break;
+        }
+    }
+    QString path = QFileDialog::getOpenFileName(parent, caption, start, filter);
+    if (!path.isEmpty())
+    {
+        cfg.SetQString(dirKey, QFileInfo(path).absolutePath());
+        Config::Save();
+    }
+    return path;
+}
+
 void rememberLines(DebugBridge* bridge, const QString& path)
 {
     QString code = gameCode(bridge);

@@ -29,8 +29,15 @@ The Source dock shows the source of the function at the selected line of the lis
 function highlighted: C, C++ or assembly, from the file that the config's `delinks.txt` assigns
 to that address. It follows the selection, so a click in the listing or a double-click in the call
 stack shows that function. Files come from beside the config, or from the same repository when the
-symbols came from a URL; downloads are cached. Open opens a local file in its editor, or a GitHub
-file in the browser at those lines. A function that is not in any delinked file has no source yet.
+symbols came from a URL; downloads are cached. A function that is not in any delinked file has no
+source yet.
+
+Open opens a local file at the selected line in an external editor, and a GitHub file in the
+browser at the function's lines; right-click a line to open that line instead. The arrow beside Open
+picks the editor. Automatic takes the first one found: VS Code, VS Code Insiders, VSCodium, Cursor,
+JetBrains IDEs (CLion, Rider and IntelliJ IDEA first), Sublime Text, Notepad++, Zed. The menu also
+offers each editor found, the system default (no line), and a custom command line in which `{file}`
+and `{line}` are replaced. The Lua console's Edit uses the same editor.
 
 With line info the dock marks the exact line of the selected address, marks the line the stopped
 CPU is on, and a click in its margin toggles a breakpoint on that line. Line info is the DWARF
@@ -97,7 +104,7 @@ pointer argument in the memory viewer. Frames read back from stack memory have n
 | NitroFS | the ROM's file tree and overlay tables, loaded overlays, extract, view in the memory viewer |
 | Log | game output through the no$gba debug registers, and the emulator log |
 | Memory viewer | #2384's viewer plus the ARM7 bus, cart ROM and firmware; symbols, last writer, value decoding, break on read/write, text dump |
-| Lua console | scripts plus a command line; several script windows, recent scripts, restart, reload on change |
+| Lua console | scripts plus a command line with Up/Down history kept between sessions; several script windows, recent scripts, restart, reload on change, Edit in the external editor; Open starts in the last script's folder, and the symbols and line info dialogs keep their own folders |
 
 The debugger window steps N instructions at a time, refreshes the listing while running, follows
 the PC and forces ARM or Thumb decoding.

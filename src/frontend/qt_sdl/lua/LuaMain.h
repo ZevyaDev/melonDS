@@ -42,7 +42,13 @@ public:
     class QFileSystemWatcher* watcher;
 protected:
     void closeEvent(QCloseEvent *event) override;
+    bool eventFilter(QObject* watched, QEvent* event) override;
     LuaBundle* bundle;
+    QStringList history;
+    int historyIndex = -1;
+    QString historyDraft;
+    void remember(const QString& line);
+    void recall(int step);
 signals:
     void signalNewLua();
     void signalClosing();

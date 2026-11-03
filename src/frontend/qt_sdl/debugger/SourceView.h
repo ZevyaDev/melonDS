@@ -33,7 +33,7 @@
 #include "types.h"
 
 class QLabel;
-class QPushButton;
+class QToolButton;
 class QSyntaxHighlighter;
 class DebugBridge;
 class CodeView;
@@ -49,6 +49,7 @@ public:
     void setMarks(melonDS::u32 pc, bool stopped, const QSet<melonDS::u32>& exec, const QSet<melonDS::u32>& disabled);
     void clickLine(int line);
     QString describe() const;
+    void openShown();
 
 signals:
     void toggleBreakpoint(melonDS::u32 addr);
@@ -59,7 +60,7 @@ protected:
 private:
     DebugBridge* Bridge;
     QLabel* Title;
-    QPushButton* Open;
+    QToolButton* Open;
     CodeView* Text;
     QSyntaxHighlighter* Highlighter;
 
@@ -83,6 +84,8 @@ private:
     void findRoot(const QString& rel, QStringList candidates, std::function<void()> then);
     void display(const QString& location, const QString& rel, const QString& name, const QString& pretty, const QString& label, int line);
     void applyMarks();
+    void updateOpen();
+    void openAt(int first, int last);
 };
 
 #endif

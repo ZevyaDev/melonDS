@@ -40,6 +40,7 @@
 #include "DebugSymbols.h"
 #include "DebugTools.h"
 #include "DebuggerWindow.h"
+#include "ExternalEditor.h"
 #include "SourceView.h"
 #include "EmuInstance.h"
 #include "EmuThread.h"
@@ -401,6 +402,23 @@ QString Automation::run(const QStringList& args)
             debugger->goTo(addr);
         }
         return view->describe();
+    }
+    if (c == "editors")
+        return ExternalEditor::Describe();
+    if (c == "srcopen")
+    {
+        auto* debugger = qobject_cast<DebuggerWindow*>(FindWindow("Debugger"));
+        SourceView* view = debugger ? debugger->findChild<SourceView*>() : nullptr;
+        if (!view)
+            return "error: open the debugger first";
+        view->openShown();
+        return "ok";
+    }
+    if (c == "lineedit" && args.size() > 2)
+    {
+        QWidget* w = FindWindow(args[1]);
+        QLineEdit* e = w ? w->findChild<QLineEdit*>(args[2]) : nullptr;
+        return e ? "text: " + e->text() : "error: no edit";
     }
     if (c == "newinstance")
         return createEmuInstance() ? "ok" : "error";

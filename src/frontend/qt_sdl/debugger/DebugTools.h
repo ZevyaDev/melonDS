@@ -19,8 +19,11 @@
 #ifndef DEBUGTOOLS_H
 #define DEBUGTOOLS_H
 
+#include <string>
+
 #include <QMap>
 #include <QPointer>
+#include <QStringList>
 #include <QWidget>
 
 #include "types.h"
@@ -46,6 +49,7 @@ void showMemory(DebugBridge* bridge, QWidget* parent, MemSpace space, melonDS::u
 void autoLoadSymbols(DebugBridge* bridge);
 void rememberSymbols(DebugBridge* bridge, const QString& path);
 void rememberLines(DebugBridge* bridge, const QString& path);
+QString pickFile(QWidget* parent, const std::string& dirKey, const QString& caption, const QString& filter, const QStringList& fallbacks);
 QWidget* openByName(const QString& name, DebugBridge* bridge, QWidget* parent);
 
 template <typename T>

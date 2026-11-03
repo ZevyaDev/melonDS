@@ -1046,8 +1046,8 @@ void DebuggerWindow::setPC(u32 addr)
 
 void DebuggerWindow::loadSymbols()
 {
-    QString path = QFileDialog::getOpenFileName(this, "Load symbols", QString(),
-        "dsd config or symbol list (*.yaml *.yml *.txt *.sym);;All files (*)");
+    QString path = DebugTools::pickFile(this, "Debugger.SymbolsDir", "Load symbols",
+        "dsd config or symbol list (*.yaml *.yml *.txt *.sym);;All files (*)", {Bridge->symbols().source()});
     if (!path.isEmpty())
         applySymbols(path);
 }
@@ -1089,8 +1089,8 @@ void DebuggerWindow::loadLines()
         QMessageBox::warning(this, "melonDS", "Load the symbols (a dsd config.yaml) first.");
         return;
     }
-    QString path = QFileDialog::getOpenFileName(this, "Load line info", QString(),
-        "ELF linked with -sym on (*.o *.elf);;All files (*)");
+    QString path = DebugTools::pickFile(this, "Debugger.LinesDir", "Load line info",
+        "ELF linked with -sym on (*.o *.elf);;All files (*)", {Bridge->symbols().lineSource(), Bridge->symbols().source()});
     if (path.isEmpty())
         return;
     QString error;

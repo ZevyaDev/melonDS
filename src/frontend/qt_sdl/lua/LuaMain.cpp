@@ -2,20 +2,24 @@
 #include "lua/LuaDesmume.h"
 #include "LuaDebug.h"
 #include "debugger/DebugBridge.h"
+#include "debugger/DebugTools.h"
+#include "debugger/ExternalEditor.h"
 #include "debugger/FrameTools.h"
 #include "Config.h"
 #include <QApplication>
 #include <QBoxLayout>
 #include <QCheckBox>
-#include <QDesktopServices>
+#include <QDir>
 #include <QFileSystemWatcher>
+#include <QKeyEvent>
 #include <QMenu>
 #include <QThread>
 #include <QTimer>
-#include <QUrl>
-#include <QFileDialog>
+#include <QToolButton>
 #include <QPushButton>
 #include <QScrollBar>
+
+constexpr int MaxCommandHistory = 100;
 
 LuaBundle::LuaBundle(LuaConsoleDialog* dialog, EmuInstance* inst)
 {
@@ -50,8 +54,20 @@ LuaConsoleDialog::LuaConsoleDialog(QWidget* parent) : QDialog(parent)
 
     QPushButton* buttonRestart = new QPushButton("Restart", this);
     buttonRestart->setObjectName("restart");
-    QPushButton* buttonEdit = new QPushButton("Edit", this);
+    QToolButton* buttonEdit = new QToolButton(this);
+    buttonEdit->setText("Edit");
     buttonEdit->setObjectName("edit");
+    buttonEdit->setPopupMode(QToolButton::MenuButtonPopup);
+    buttonEdit->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
+    auto editTip = [buttonEdit] {
+        QString editor = ExternalEditor::Current();
+        buttonEdit->setToolTip("Open the script in " + (editor.isEmpty() ? QString("the default program") : editor)
+            + "; the arrow picks the editor");
+    };
+    QMenu* editorMenu = new QMenu(buttonEdit);
+    ExternalEditor::FillMenu(editorMenu, this, editTip);
+    buttonEdit->setMenu(editorMenu);
+    editTip();
     QPushButton* buttonRecent = new QPushButton("Recent", this);
     buttonRecent->setObjectName("recent");
     QMenu* recentMenu = new QMenu(buttonRecent);
@@ -79,9 +95,10 @@ LuaConsoleDialog::LuaConsoleDialog(QWidget* parent) : QDialog(parent)
         if (currentScript.exists())
             loadScript(currentScript.absoluteFilePath());
     });
-    connect(buttonEdit, &QPushButton::clicked, this, [this] {
-        if (currentScript.exists())
-            QDesktopServices::openUrl(QUrl::fromLocalFile(currentScript.absoluteFilePath()));
+    connect(buttonEdit, &QToolButton::clicked, this, [this] {
+        QString error;
+        if (currentScript.exists() && !ExternalEditor::Open(currentScript.absoluteFilePath(), 1, error))
+            bundle->printText(error);
     });
     connect(recentMenu, &QMenu::aboutToShow, this, [this, recentMenu] {
         recentMenu->clear();
@@ -113,8 +130,11 @@ LuaConsoleDialog::LuaConsoleDialog(QWidget* parent) : QDialog(parent)
         if (line.trimmed().isEmpty())
             return;
         commandLine->clear();
+        remember(line);
         bundle->runLine(line);
     });
+    history = bundle->getEmuInstance()->getGlobalConfig().GetQString("Lua.CommandHistory").split('\n', Qt::SkipEmptyParts);
+    commandLine->installEventFilter(this);
     flagClosed = false;
     this->setWindowTitle("Lua Script");
 }
@@ -129,9 +149,52 @@ void LuaConsoleDialog::closeEvent(QCloseEvent *event)
     event->accept();
 }
 
+bool LuaConsoleDialog::eventFilter(QObject* watched, QEvent* event)
+{
+    if (watched == commandLine && event->type() == QEvent::KeyPress)
+    {
+        int key = static_cast<QKeyEvent*>(event)->key();
+        if (key == Qt::Key_Up || key == Qt::Key_Down)
+        {
+            recall(key == Qt::Key_Up ? 1 : -1);
+            return true;
+        }
+    }
+    return QDialog::eventFilter(watched, event);
+}
+
+void LuaConsoleDialog::recall(int step)
+{
+    int index = historyIndex + step;
+    if (index < -1 || index >= history.size())
+        return;
+    if (historyIndex == -1)
+        historyDraft = commandLine->text();
+    historyIndex = index;
+    commandLine->setText(index < 0 ? historyDraft : history[index]);
+}
+
+void LuaConsoleDialog::remember(const QString& line)
+{
+    history.removeAll(line);
+    history.prepend(line);
+    while (history.size() > MaxCommandHistory)
+        history.removeLast();
+    historyIndex = -1;
+    historyDraft.clear();
+    QStringList saved;
+    for (const QString& entry : history)
+        if (!entry.contains('\n'))
+            saved << entry;
+    Config::Table& cfg = bundle->getEmuInstance()->getGlobalConfig();
+    cfg.SetQString("Lua.CommandHistory", saved.join('\n'));
+    Config::Save();
+}
+
 void LuaConsoleDialog::onOpenScript()
 {
-    QString path = QFileDialog::getOpenFileName(this, "Load Lua Script", QDir::currentPath(), "Lua scripts (*.lua);;All files (*)");
+    QString path = DebugTools::pickFile(this, "Lua.LastDir", "Load Lua Script", "Lua scripts (*.lua);;All files (*)",
+        {recentScripts().value(0), QDir::currentPath()});
     if (!QFileInfo::exists(path)) return;
     loadScript(path);
 }
@@ -159,6 +222,7 @@ void LuaConsoleDialog::loadScript(const QString& path)
         recent.removeLast();
     Config::Table& cfg = bundle->getEmuInstance()->getGlobalConfig();
     cfg.SetString("Lua.RecentScripts", recent.join('\n').toStdString());
+    cfg.SetQString("Lua.LastDir", file.absolutePath());
     Config::Save();
 }
 

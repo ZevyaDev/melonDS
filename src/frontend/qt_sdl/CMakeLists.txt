@@ -78,6 +78,7 @@ set(SOURCES_QT_SDL
     debugger/DebugSource.cpp
     debugger/DebugSymbols.cpp
     debugger/SourceView.cpp
+    debugger/ExternalEditor.cpp
     debugger/DebugTool.cpp
     debugger/DebugTools.cpp
     debugger/DebuggerWindow.cpp
