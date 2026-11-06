@@ -172,8 +172,31 @@ class SymbolTable:
                     hits += 1
             if hits * 4 >= SAMPLE_WINDOWS * 3:
                 loaded.append(ov_id)
+        loaded = self._resident(console, loaded)
         self._loaded_cache = (key, loaded)
         return loaded
+
+    def _resident(self, console, loaded):
+        dropped = set()
+        for i, a in enumerate(loaded):
+            for b in loaded[i + 1:]:
+                if a in dropped or b in dropped:
+                    continue
+                ma, mb = self.overlays[a], self.overlays[b]
+                lo = max(ma.base, mb.base)
+                hi = min(ma.base + min(len(ma.image), ma.size), mb.base + min(len(mb.image), mb.size))
+                if lo >= hi:
+                    continue
+                score = {a: 0, b: 0}
+                for k in range(SAMPLE_WINDOWS):
+                    addr = (lo + (hi - lo) * (2 * k + 1) // (2 * SAMPLE_WINDOWS)) & ~3
+                    have = console.read(addr, WINDOW)
+                    for ov_id, mod in ((a, ma), (b, mb)):
+                        if mod.image[addr - mod.base:addr - mod.base + WINDOW] == have:
+                            score[ov_id] += 1
+                if score[a] != score[b]:
+                    dropped.add(a if score[a] < score[b] else b)
+        return [ov_id for ov_id in loaded if ov_id not in dropped]
 
     def lookup(self, addr, console=None):
         addr &= ~1
