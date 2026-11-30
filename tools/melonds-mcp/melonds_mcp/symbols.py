@@ -198,12 +198,31 @@ class SymbolTable:
                     dropped.add(a if score[a] < score[b] else b)
         return [ov_id for ov_id in loaded if ov_id not in dropped]
 
+    def resident_at(self, addr, console, length=WINDOW):
+        addr &= ~1
+        found, reads = [], {}
+        for ov_id, mod in self.overlays.items():
+            off = addr - mod.base
+            if not mod.image or not 0 <= off < min(len(mod.image), mod.size):
+                continue
+            want = mod.image[off:off + length]
+            if len(want) not in reads:
+                reads[len(want)] = console.read(addr, len(want))
+            if reads[len(want)] == want:
+                found.append(ov_id)
+        return found
+
     def lookup(self, addr, console=None):
         addr &= ~1
         for mod in self.static:
             if s := mod.find(addr):
                 return s
-        candidates = self.loaded_overlays(console) if console else list(self.overlays)
+        if console:
+            loaded, here = self.loaded_overlays(console), self.resident_at(addr, console)
+            candidates = ([o for o in loaded if o in here] + [o for o in here if o not in loaded]
+                          + [o for o in loaded if o not in here])
+        else:
+            candidates = list(self.overlays)
         for ov_id in candidates:
             if s := self.overlays[ov_id].find(addr):
                 return s
